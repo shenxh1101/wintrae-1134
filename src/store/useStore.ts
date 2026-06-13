@@ -33,6 +33,7 @@ interface AppState {
   addChangeRequest: (change: ChangeRequest) => void;
   updateChangeRequest: (changeId: string, updates: Partial<ChangeRequest>) => void;
   addComment: (changeId: string, comment: any) => void;
+  assignReviewer: (changeId: string, reviewerId: string, reviewerInfo: any) => void;
 
   addDebugRecord: (record: DebugRecord) => void;
   deleteDebugRecord: (recordId: string) => void;
@@ -157,6 +158,22 @@ export const useStore = create<AppState>((set, get) => ({
     set((state) => {
       const newChangeRequests = state.changeRequests.map((c) =>
         c.id === changeId ? { ...c, comments: [...c.comments, comment] } : c
+      );
+      localStorage.setItem('changeRequests', JSON.stringify(newChangeRequests));
+      return { changeRequests: newChangeRequests };
+    }),
+  assignReviewer: (changeId, reviewerId, reviewerInfo) =>
+    set((state) => {
+      const newChangeRequests = state.changeRequests.map((c) =>
+        c.id === changeId
+          ? {
+              ...c,
+              reviewer: reviewerId,
+              reviewerInfo,
+              lastActionAt: new Date().toISOString(),
+              lastActionBy: reviewerId,
+            }
+          : c
       );
       localStorage.setItem('changeRequests', JSON.stringify(newChangeRequests));
       return { changeRequests: newChangeRequests };

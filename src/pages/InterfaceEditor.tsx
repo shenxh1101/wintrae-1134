@@ -61,7 +61,9 @@ export const InterfaceEditor: React.FC = () => {
     const changeRequest: ChangeRequest = {
       id: `cr-${Date.now()}`,
       interfaceId: interfaceItem.id,
-      interfaceName: interfaceItem.name,
+      interfaceName: formData.name,
+      interfacePath: formData.path,
+      interfaceMethod: formData.method,
       applicant: currentUser.id,
       applicantInfo: currentUser,
       changes: {
@@ -79,6 +81,8 @@ export const InterfaceEditor: React.FC = () => {
       comments: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
+      lastActionAt: new Date().toISOString(),
+      lastActionBy: currentUser.id,
     };
 
     addChangeRequest(changeRequest);

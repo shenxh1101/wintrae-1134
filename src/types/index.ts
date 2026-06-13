@@ -98,6 +98,7 @@ export interface Comment {
   targetType: 'interface' | 'change';
   content: string;
   author: User;
+  action?: 'comment' | 'approve' | 'reject' | 'publish' | 'assign';
   createdAt: string;
 }
 
@@ -105,8 +106,12 @@ export interface ChangeRequest {
   id: string;
   interfaceId: string;
   interfaceName?: string;
+  interfacePath?: string;
+  interfaceMethod?: string;
   applicant: string;
   applicantInfo?: User;
+  reviewer?: string;
+  reviewerInfo?: User;
   changes: {
     before: Partial<Interface>;
     after: Partial<Interface>;
@@ -115,4 +120,6 @@ export interface ChangeRequest {
   comments: Comment[];
   createdAt: string;
   updatedAt: string;
+  lastActionAt?: string;
+  lastActionBy?: string;
 }
