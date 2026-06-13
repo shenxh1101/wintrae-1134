@@ -1,14 +1,14 @@
-import React, { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
   Search,
-  Filter,
   Plus,
   MoreVertical,
   Copy,
   Trash2,
   Edit,
   Download,
+  FolderKanban,
 } from 'lucide-react';
 import { Card } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
@@ -18,24 +18,43 @@ import { InterfaceStatus } from '../types';
 
 export const InterfaceList: React.FC = () => {
   const { projectId } = useParams();
-  const { projects } = useStore();
+  const navigate = useNavigate();
+  const { projects, setCurrentProject } = useStore();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<InterfaceStatus | 'all'>('all');
   const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || '');
 
-  const project = projects.find((p) => p.id === projectId);
+  useEffect(() => {
+    if (projectId) {
+      setSelectedProjectId(projectId);
+      const project = projects.find(p => p.id === projectId);
+      if (project) {
+        setCurrentProject(project);
+      }
+    }
+  }, [projectId, projects, setCurrentProject]);
 
-  if (!project) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <p className="text-gray-500">项目不存在</p>
-      </div>
-    );
-  }
+  const handleProjectChange = (newProjectId: string) => {
+    setSelectedProjectId(newProjectId);
+    if (newProjectId) {
+      navigate(`/projects/${newProjectId}/interfaces`);
+    } else {
+      navigate('/interfaces');
+    }
+  };
 
-  const allInterfaces = project.modules.flatMap((m) =>
-    m.interfaces.map((int) => ({ ...int, moduleName: m.name }))
-  );
+  const selectedProject = projects.find(p => p.id === selectedProjectId);
+
+  const allInterfaces = selectedProjectId
+    ? (selectedProject?.modules.flatMap((m) =>
+        m.interfaces.map((int) => ({ ...int, moduleName: m.name, projectName: selectedProject.name }))
+      ) || [])
+    : projects.flatMap(p =>
+        p.modules.flatMap(m =>
+          m.interfaces.map(int => ({ ...int, moduleName: m.name, projectName: p.name }))
+        )
+      );
 
   const filteredInterfaces = allInterfaces.filter((int) => {
     const matchesSearch =
@@ -74,7 +93,8 @@ export const InterfaceList: React.FC = () => {
             接口目录
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            {project.name} - 共 {filteredInterfaces.length} 个接口
+            {selectedProject ? `${selectedProject.name} - ` : '全部项目 - '}
+            共 {filteredInterfaces.length} 个接口
           </p>
         </div>
         <Button>
@@ -97,6 +117,16 @@ export const InterfaceList: React.FC = () => {
               />
             </div>
             <div className="flex gap-2">
+              <select
+                value={selectedProjectId}
+                onChange={(e) => handleProjectChange(e.target.value)}
+                className="px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+              >
+                <option value="">全部项目</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as InterfaceStatus | 'all')}
@@ -137,6 +167,11 @@ export const InterfaceList: React.FC = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   方法路径
                 </th>
+                {!selectedProjectId && (
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                    项目
+                  </th>
+                )}
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   模块
                 </th>
@@ -162,7 +197,7 @@ export const InterfaceList: React.FC = () => {
                 >
                   <td className="px-6 py-4">
                     <Link
-                      to={`/projects/${projectId}/interfaces/${int.id}`}
+                      to={`/projects/${int.moduleId.split('-')[0]}/interfaces/${int.id}`}
                       className="text-sm font-medium text-gray-900 dark:text-white hover:text-primary"
                     >
                       {int.name}
@@ -176,6 +211,16 @@ export const InterfaceList: React.FC = () => {
                       </span>
                     </div>
                   </td>
+                  {!selectedProjectId && (
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <FolderKanban className="w-4 h-4 text-primary" />
+                        <span className="text-sm text-gray-600 dark:text-gray-400">
+                          {int.projectName}
+                        </span>
+                      </div>
+                    </td>
+                  )}
                   <td className="px-6 py-4">
                     <span className="text-sm text-gray-600 dark:text-gray-400">
                       {int.moduleName}
@@ -196,7 +241,7 @@ export const InterfaceList: React.FC = () => {
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
-                      <Link to={`/projects/${projectId}/interfaces/${int.id}`}>
+                      <Link to={`/projects/${int.moduleId.split('-')[0]}/interfaces/${int.id}`}>
                         <Button variant="ghost" size="sm">
                           <Edit className="w-4 h-4" />
                         </Button>
@@ -220,6 +265,7 @@ export const InterfaceList: React.FC = () => {
 
           {filteredInterfaces.length === 0 && (
             <div className="text-center py-12">
+              <FolderKanban className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-4" />
               <p className="text-gray-500 dark:text-gray-400">没有找到匹配的接口</p>
             </div>
           )}

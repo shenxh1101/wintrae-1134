@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import {
   Users,
@@ -8,6 +8,7 @@ import {
   Shield,
   Clock,
   Mail,
+  User,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
@@ -19,8 +20,27 @@ export const MemberManagement: React.FC = () => {
   const { projectId } = useParams();
   const { projects, users, addMember, updateMember, removeMember } = useStore();
   const [showAddMember, setShowAddMember] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [selectedRole, setSelectedRole] = useState<MemberRole>('editor');
 
   const project = projects.find((p) => p.id === projectId);
+
+  useEffect(() => {
+    if (!project && projectId) {
+      const storedProjects = JSON.parse(localStorage.getItem('projects') || 'null');
+      if (storedProjects) {
+        const foundProject = storedProjects.find((p: any) => p.id === projectId);
+        if (foundProject) {
+          setCurrentProject(foundProject);
+        }
+      }
+    }
+  }, [project, projectId]);
+
+  const setCurrentProject = (proj: any) => {
+    const { setCurrentProject } = useStore.getState();
+    setCurrentProject(proj);
+  };
 
   if (!project) {
     return (
@@ -30,11 +50,46 @@ export const MemberManagement: React.FC = () => {
     );
   }
 
+  const handleAddMember = () => {
+    if (!selectedUserId) {
+      alert('请选择用户');
+      return;
+    }
+
+    const existingMember = project.members.find(m => m.userId === selectedUserId);
+    if (existingMember) {
+      alert('该用户已在项目中');
+      return;
+    }
+
+    const member = {
+      userId: selectedUserId,
+      projectId: project.id,
+      role: selectedRole,
+      permissions: selectedRole === 'editor' ? ['read', 'write'] : ['read'],
+    };
+
+    addMember(project.id, member);
+    setShowAddMember(false);
+    setSelectedUserId('');
+    setSelectedRole('editor');
+    alert('添加成功！');
+  };
+
   const handleRoleChange = (memberId: string, newRole: MemberRole) => {
-    updateMember(project.id, memberId, { role: newRole });
+    updateMember(project.id, memberId, {
+      role: newRole,
+      permissions: newRole === 'editor' ? ['read', 'write'] : ['read'],
+    });
   };
 
   const handleRemoveMember = (memberId: string) => {
+    const member = project.members.find(m => m.userId === memberId);
+    if (member?.role === 'owner') {
+      alert('不能删除项目所有者');
+      return;
+    }
+
     if (confirm('确定要移除该成员吗？')) {
       removeMember(project.id, memberId);
     }
@@ -57,6 +112,10 @@ export const MemberManagement: React.FC = () => {
     };
     return colors[role];
   };
+
+  const availableUsers = users.filter(
+    u => !project.members.find(m => m.userId === u.id)
+  );
 
   return (
     <div className="space-y-6 animate-fadeIn">
@@ -276,25 +335,32 @@ export const MemberManagement: React.FC = () => {
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     选择用户
                   </label>
-                  <select className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
-                    <option value="">选择用户...</option>
-                    {users
-                      .filter(
-                        (u) =>
-                          !project.members.find((m) => m.userId === u.id)
-                      )
-                      .map((user) => (
+                  {availableUsers.length > 0 ? (
+                    <select
+                      value={selectedUserId}
+                      onChange={(e) => setSelectedUserId(e.target.value)}
+                      className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                    >
+                      <option value="">选择用户...</option>
+                      {availableUsers.map((user) => (
                         <option key={user.id} value={user.id}>
                           {user.name} ({user.email})
                         </option>
                       ))}
-                  </select>
+                    </select>
+                  ) : (
+                    <p className="text-sm text-gray-500">所有用户都已在项目中</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                     角色
                   </label>
-                  <select className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white">
+                  <select
+                    value={selectedRole}
+                    onChange={(e) => setSelectedRole(e.target.value as MemberRole)}
+                    className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+                  >
                     <option value="editor">编辑者</option>
                     <option value="viewer">查看者</option>
                   </select>
@@ -305,7 +371,12 @@ export const MemberManagement: React.FC = () => {
               <Button variant="secondary" onClick={() => setShowAddMember(false)}>
                 取消
               </Button>
-              <Button onClick={() => setShowAddMember(false)}>添加</Button>
+              <Button
+                onClick={handleAddMember}
+                disabled={!selectedUserId || availableUsers.length === 0}
+              >
+                添加
+              </Button>
             </div>
           </Card>
         </div>

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { Project, Interface, ChangeRequest, User, Member } from '../types';
+import { Project, Interface, ChangeRequest, User, Member, DebugRecord } from '../types';
 import { mockProjects, mockChanges, mockUsers, currentUser } from '../data/mockData';
 
 interface AppState {
@@ -7,6 +7,7 @@ interface AppState {
   currentProject: Project | null;
   currentInterface: Interface | null;
   changeRequests: ChangeRequest[];
+  debugRecords: DebugRecord[];
   users: User[];
   currentUser: User;
   sidebarCollapsed: boolean;
@@ -31,6 +32,11 @@ interface AppState {
 
   addChangeRequest: (change: ChangeRequest) => void;
   updateChangeRequest: (changeId: string, updates: Partial<ChangeRequest>) => void;
+  addComment: (changeId: string, comment: any) => void;
+
+  addDebugRecord: (record: DebugRecord) => void;
+  deleteDebugRecord: (recordId: string) => void;
+  clearDebugRecords: (interfaceId: string) => void;
 
   addMember: (projectId: string, member: Member) => void;
   updateMember: (projectId: string, memberId: string, updates: Partial<Member>) => void;
@@ -38,19 +44,24 @@ interface AppState {
 }
 
 export const useStore = create<AppState>((set, get) => ({
-  projects: mockProjects,
+  projects: JSON.parse(localStorage.getItem('projects') || 'null') || mockProjects,
   currentProject: null,
   currentInterface: null,
-  changeRequests: mockChanges,
+  changeRequests: JSON.parse(localStorage.getItem('changeRequests') || 'null') || mockChanges,
+  debugRecords: JSON.parse(localStorage.getItem('debugRecords') || '[]'),
   users: mockUsers,
   currentUser: currentUser,
   sidebarCollapsed: false,
-  darkMode: false,
+  darkMode: JSON.parse(localStorage.getItem('darkMode') || 'false'),
 
   setCurrentProject: (project) => set({ currentProject: project }),
   setCurrentInterface: (interfaceItem) => set({ currentInterface: interfaceItem }),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
-  toggleDarkMode: () => set((state) => ({ darkMode: !state.darkMode })),
+  toggleDarkMode: () => set((state) => {
+    const newDarkMode = !state.darkMode;
+    localStorage.setItem('darkMode', JSON.stringify(newDarkMode));
+    return { darkMode: newDarkMode };
+  }),
 
   addProject: (project) => set((state) => ({ projects: [...state.projects, project] })),
   updateProject: (projectId, updates) =>
@@ -134,16 +145,43 @@ export const useStore = create<AppState>((set, get) => ({
         c.id === changeId ? { ...c, ...updates } : c
       ),
     })),
-
-  addMember: (projectId, member) =>
+  addComment: (changeId, comment) =>
     set((state) => ({
-      projects: state.projects.map((p) =>
-        p.id === projectId ? { ...p, members: [...p.members, member] } : p
+      changeRequests: state.changeRequests.map((c) =>
+        c.id === changeId ? { ...c, comments: [...c.comments, comment] } : c
       ),
     })),
+
+  addDebugRecord: (record) =>
+    set((state) => {
+      const newRecords = [record, ...state.debugRecords];
+      localStorage.setItem('debugRecords', JSON.stringify(newRecords));
+      return { debugRecords: newRecords };
+    }),
+  deleteDebugRecord: (recordId) =>
+    set((state) => {
+      const newRecords = state.debugRecords.filter((r) => r.id !== recordId);
+      localStorage.setItem('debugRecords', JSON.stringify(newRecords));
+      return { debugRecords: newRecords };
+    }),
+  clearDebugRecords: (interfaceId) =>
+    set((state) => {
+      const newRecords = state.debugRecords.filter((r) => r.interfaceId !== interfaceId);
+      localStorage.setItem('debugRecords', JSON.stringify(newRecords));
+      return { debugRecords: newRecords };
+    }),
+
+  addMember: (projectId, member) =>
+    set((state) => {
+      const newProjects = state.projects.map((p) =>
+        p.id === projectId ? { ...p, members: [...p.members, member] } : p
+      );
+      localStorage.setItem('projects', JSON.stringify(newProjects));
+      return { projects: newProjects };
+    }),
   updateMember: (projectId, memberId, updates) =>
-    set((state) => ({
-      projects: state.projects.map((p) =>
+    set((state) => {
+      const newProjects = state.projects.map((p) =>
         p.id === projectId
           ? {
               ...p,
@@ -152,14 +190,18 @@ export const useStore = create<AppState>((set, get) => ({
               ),
             }
           : p
-      ),
-    })),
+      );
+      localStorage.setItem('projects', JSON.stringify(newProjects));
+      return { projects: newProjects };
+    }),
   removeMember: (projectId, memberId) =>
-    set((state) => ({
-      projects: state.projects.map((p) =>
+    set((state) => {
+      const newProjects = state.projects.map((p) =>
         p.id === projectId
           ? { ...p, members: p.members.filter((m) => m.userId !== memberId) }
           : p
-      ),
-    })),
+      );
+      localStorage.setItem('projects', JSON.stringify(newProjects));
+      return { projects: newProjects };
+    }),
 }));

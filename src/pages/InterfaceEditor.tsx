@@ -3,17 +3,15 @@ import { useParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Save,
-  Send,
   Plus,
   Trash2,
   Copy,
-  ChevronRight,
   FileText,
   Bug,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
-import { MethodTag, Tag } from '../components/UI/Tag';
+import { MethodTag } from '../components/UI/Tag';
 import { useStore } from '../store/useStore';
 import { Parameter, Response } from '../types';
 
@@ -41,7 +39,12 @@ export const InterfaceEditor: React.FC = () => {
     method: interfaceItem.method,
     description: interfaceItem.description,
     parameters: interfaceItem.parameters,
-    responses: interfaceItem.responses,
+    responses: interfaceItem.responses.length > 0
+      ? interfaceItem.responses
+      : [
+          { id: 'res-1', statusCode: 200, description: '成功响应', schema: [], example: '' },
+          { id: 'res-2', statusCode: 400, description: '参数错误', schema: [], example: '' },
+        ],
   });
 
   const handleSave = () => {
@@ -75,6 +78,33 @@ export const InterfaceEditor: React.FC = () => {
     setFormData({
       ...formData,
       parameters: formData.parameters.filter((_, i) => i !== index),
+    });
+  };
+
+  const updateResponse = (index: number, example: string) => {
+    const newResponses = [...formData.responses];
+    newResponses[index] = { ...newResponses[index], example };
+    setFormData({ ...formData, responses: newResponses });
+  };
+
+  const addResponse = () => {
+    const newResponse: Response = {
+      id: `res-${Date.now()}`,
+      statusCode: 400,
+      description: '错误响应',
+      schema: [],
+      example: '',
+    };
+    setFormData({
+      ...formData,
+      responses: [...formData.responses, newResponse],
+    });
+  };
+
+  const deleteResponse = (index: number) => {
+    setFormData({
+      ...formData,
+      responses: formData.responses.filter((_, i) => i !== index),
     });
   };
 
@@ -216,7 +246,7 @@ export const InterfaceEditor: React.FC = () => {
 
                   {params.length > 0 ? (
                     <div className="space-y-2">
-                      {params.map((param, idx) => {
+                      {params.map((param) => {
                         const globalIndex = formData.parameters.findIndex(
                           (p) => p.id === param.id
                         );
@@ -304,46 +334,69 @@ export const InterfaceEditor: React.FC = () => {
 
           {activeTab === 'response' && (
             <div className="space-y-6">
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">
-                  成功响应 (200)
-                </h3>
-                <textarea
-                  value={interfaceItem.responses[0]?.example || ''}
-                  placeholder="输入成功响应示例"
-                  rows={10}
-                  className="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-900 text-green-400 font-mono text-sm resize-none"
-                />
-              </div>
-
-              <div>
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white mb-3">
-                  错误响应 (400/401/500)
-                </h3>
-                <textarea
-                  value={interfaceItem.responses[1]?.example || ''}
-                  placeholder="输入错误响应示例"
-                  rows={6}
-                  className="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-900 text-red-400 font-mono text-sm resize-none"
-                />
-              </div>
+              {formData.responses.map((response, index) => (
+                <div key={response.id}>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <span className="px-3 py-1 bg-gray-100 dark:bg-gray-800 rounded-lg text-sm font-semibold text-gray-700 dark:text-gray-300">
+                        {response.statusCode}
+                      </span>
+                      <input
+                        type="text"
+                        value={response.description}
+                        onChange={(e) => {
+                          const newResponses = [...formData.responses];
+                          newResponses[index] = {
+                            ...newResponses[index],
+                            description: e.target.value,
+                          };
+                          setFormData({ ...formData, responses: newResponses });
+                        }}
+                        placeholder="响应描述"
+                        className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => deleteResponse(index)}
+                      >
+                        <Trash2 className="w-4 h-4 text-error" />
+                      </Button>
+                    </div>
+                  </div>
+                  <textarea
+                    value={response.example}
+                    onChange={(e) => updateResponse(index, e.target.value)}
+                    placeholder="输入响应示例 (JSON)"
+                    rows={8}
+                    className="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-900 text-green-400 font-mono text-sm resize-none"
+                  />
+                </div>
+              ))}
+              <Button variant="secondary" onClick={addResponse}>
+                <Plus className="w-4 h-4 mr-2" />
+                添加响应示例
+              </Button>
             </div>
           )}
 
           {activeTab === 'docs' && (
-            <div className="prose dark:prose-invert max-w-none">
-              <h3>接口调用说明</h3>
-              <div className="bg-gray-900 text-gray-100 rounded-lg p-4 mt-4">
+            <div className="space-y-6">
+              <div className="bg-gray-900 text-gray-100 rounded-lg p-4">
                 <h4 className="text-sm font-semibold mb-2 text-gray-400">cURL 示例</h4>
+                <div className="flex justify-end mb-2">
+                  <button
+                    onClick={() => navigator.clipboard.writeText(generateCurl())}
+                    className="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded text-sm"
+                  >
+                    <Copy className="w-4 h-4 inline mr-1" />
+                    复制
+                  </button>
+                </div>
                 <pre className="text-sm overflow-x-auto">
-                  {`curl -X ${formData.method} 'https://api.example.com${formData.path}' \\
-  -H 'Content-Type: application/json' \\
-  -H 'Authorization: Bearer <token>' \\
-  -d '${JSON.stringify(
-    formData.parameters.reduce((acc, p) => ({ ...acc, [p.name]: p.example }), {}),
-    null,
-    2
-  )}'`}
+                  {generateCurl()}
                 </pre>
               </div>
             </div>
@@ -352,4 +405,15 @@ export const InterfaceEditor: React.FC = () => {
       </Card>
     </div>
   );
+
+  function generateCurl() {
+    return `curl -X ${formData.method} 'https://api.example.com${formData.path}' \\
+  -H 'Content-Type: application/json' \\
+  -H 'Authorization: Bearer <your-token>' \\
+  -d '${JSON.stringify(
+    formData.parameters.reduce((acc, p) => ({ ...acc, [p.name]: p.example }), {}),
+    null,
+    2
+  )}'`;
+  }
 };

@@ -7,18 +7,19 @@ import {
   MessageSquare,
   Clock,
   User,
-  ArrowRight,
-  Plus,
+  Send,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
 import { ChangeStatusTag } from '../components/UI/Tag';
 import { useStore } from '../store/useStore';
+import { Comment } from '../types';
 
 export const ChangeReview: React.FC = () => {
   const { projectId } = useParams();
-  const { changeRequests, projects, updateChangeRequest } = useStore();
+  const { changeRequests, projects, updateChangeRequest, addComment, currentUser } = useStore();
   const [selectedChange, setSelectedChange] = useState<string | null>(null);
+  const [newComment, setNewComment] = useState('');
 
   const project = projects.find((p) => p.id === projectId);
 
@@ -34,10 +35,34 @@ export const ChangeReview: React.FC = () => {
 
   const handleApprove = (changeId: string) => {
     updateChangeRequest(changeId, { status: 'approved' });
+    alert('已通过变更申请');
   };
 
   const handleReject = (changeId: string) => {
     updateChangeRequest(changeId, { status: 'rejected' });
+    alert('已拒绝变更申请');
+  };
+
+  const handlePublish = (changeId: string) => {
+    updateChangeRequest(changeId, { status: 'published' });
+    alert('已发布变更');
+  };
+
+  const handleAddComment = () => {
+    if (!selectedChange || !newComment.trim()) return;
+
+    const comment: Comment = {
+      id: `comment-${Date.now()}`,
+      targetId: selectedChange,
+      targetType: 'change',
+      content: newComment.trim(),
+      author: currentUser,
+      createdAt: new Date().toISOString(),
+    };
+
+    addComment(selectedChange, comment);
+    setNewComment('');
+    alert('评论已添加');
   };
 
   return (
@@ -48,13 +73,9 @@ export const ChangeReview: React.FC = () => {
             变更评审
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            管理和评审接口变更申请
+            {project ? `${project.name} - ` : ''}管理和评审接口变更申请
           </p>
         </div>
-        <Button>
-          <Plus className="w-4 h-4 mr-2" />
-          新建变更
-        </Button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -168,6 +189,26 @@ export const ChangeReview: React.FC = () => {
                     </Button>
                   </div>
                 )}
+
+                {change.status === 'approved' && (
+                  <div className="flex gap-2 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handlePublish(change.id);
+                      }}
+                    >
+                      <CheckCircle className="w-4 h-4 mr-1" />
+                      发布
+                    </Button>
+                    <Button size="sm" variant="secondary">
+                      <MessageSquare className="w-4 h-4 mr-1" />
+                      评论
+                    </Button>
+                  </div>
+                )}
               </CardBody>
             </Card>
           ))}
@@ -218,7 +259,7 @@ export const ChangeReview: React.FC = () => {
                       <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
                         评论 ({change.comments.length})
                       </h4>
-                      <div className="space-y-3">
+                      <div className="space-y-3 max-h-96 overflow-y-auto mb-4">
                         {change.comments.map((comment) => (
                           <div
                             key={comment.id}
@@ -235,9 +276,7 @@ export const ChangeReview: React.FC = () => {
                                   {comment.author.name}
                                 </span>
                                 <span className="text-xs text-gray-400">
-                                  {new Date(comment.createdAt).toLocaleString(
-                                    'zh-CN'
-                                  )}
+                                  {new Date(comment.createdAt).toLocaleString('zh-CN')}
                                 </span>
                               </div>
                               <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -253,6 +292,30 @@ export const ChangeReview: React.FC = () => {
                           </p>
                         )}
                       </div>
+
+                      {change.status !== 'published' && (
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newComment}
+                            onChange={(e) => setNewComment(e.target.value)}
+                            placeholder="输入评论..."
+                            className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
+                            onKeyPress={(e) => {
+                              if (e.key === 'Enter') {
+                                handleAddComment();
+                              }
+                            }}
+                          />
+                          <Button
+                            size="sm"
+                            onClick={handleAddComment}
+                            disabled={!newComment.trim()}
+                          >
+                            <Send className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

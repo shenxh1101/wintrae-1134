@@ -59,7 +59,7 @@ export const Sidebar: React.FC = () => {
           return (
             <Link
               key={item.path}
-              to={currentProject && item.path === '/interfaces' ? `/projects/${currentProject.id}/interfaces` : item.path}
+              to={item.path}
               className={clsx(
                 'flex items-center gap-3 px-4 py-3 mb-2 rounded-lg transition-all duration-200',
                 isActive

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Send,
@@ -9,24 +9,39 @@ import {
   CheckCircle,
   XCircle,
   Loader,
+  Trash2,
+  PlayCircle,
+  FolderKanban,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
 import { MethodTag } from '../components/UI/Tag';
 import { useStore } from '../store/useStore';
+import { DebugRecord } from '../types';
 
 export const DebugPanel: React.FC = () => {
   const { projectId, interfaceId } = useParams();
-  const { projects } = useStore();
+  const navigate = useNavigate();
+  const { projects, debugRecords, addDebugRecord, deleteDebugRecord, currentUser } = useStore();
   const [requestBody, setRequestBody] = useState('');
   const [response, setResponse] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'curl' | 'js' | 'python'>('curl');
+  const [selectedRecord, setSelectedRecord] = useState<DebugRecord | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
 
   const project = projects.find((p) => p.id === projectId);
   const interfaceItem = project?.modules
     .flatMap((m) => m.interfaces)
     .find((i) => i.id === interfaceId);
+
+  const currentInterfaceRecords = debugRecords.filter(r => r.interfaceId === interfaceId);
+
+  React.useEffect(() => {
+    if (selectedRecord) {
+      setRequestBody(selectedRecord.request.body);
+    }
+  }, [selectedRecord]);
 
   if (!project || !interfaceItem) {
     return (
@@ -41,10 +56,13 @@ export const DebugPanel: React.FC = () => {
     setResponse(null);
 
     setTimeout(() => {
-      setLoading(false);
-      setResponse({
+      const mockResponse = {
         status: 200,
         time: Math.floor(Math.random() * 500) + 100,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Request-Id': `req-${Date.now()}`,
+        },
         body: {
           code: 200,
           message: 'success',
@@ -54,8 +72,53 @@ export const DebugPanel: React.FC = () => {
             createdAt: new Date().toISOString(),
           },
         },
-      });
+      };
+      setLoading(false);
+      setResponse(mockResponse);
     }, 1000);
+  };
+
+  const handleSaveRecord = () => {
+    if (!response) return;
+
+    const record: DebugRecord = {
+      id: `debug-${Date.now()}`,
+      interfaceId: interfaceId!,
+      request: {
+        method: interfaceItem.method,
+        url: `https://api.example.com${interfaceItem.path}`,
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer <token>',
+        },
+        body: requestBody,
+      },
+      response: {
+        status: response.status,
+        headers: response.headers,
+        body: JSON.stringify(response.body, null, 2),
+        time: response.time,
+      },
+      createdBy: currentUser.id,
+      createdAt: new Date().toISOString(),
+    };
+
+    addDebugRecord(record);
+    alert('保存成功！');
+  };
+
+  const handleLoadRecord = (record: DebugRecord) => {
+    setSelectedRecord(record);
+    setShowHistory(false);
+  };
+
+  const handleDeleteRecord = (recordId: string) => {
+    if (confirm('确定要删除这条记录吗？')) {
+      deleteDebugRecord(recordId);
+      if (selectedRecord?.id === recordId) {
+        setSelectedRecord(null);
+      }
+    }
   };
 
   const generateCurl = () => {
@@ -119,7 +182,68 @@ print(response.json())`;
             </p>
           </div>
         </div>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            <Clock className="w-4 h-4 mr-2" />
+            历史记录 ({currentInterfaceRecords.length})
+          </Button>
+        </div>
       </div>
+
+      {showHistory && currentInterfaceRecords.length > 0 && (
+        <Card>
+          <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              调试历史
+            </h2>
+          </div>
+          <CardBody className="space-y-2 max-h-96 overflow-y-auto">
+            {currentInterfaceRecords.map((record) => (
+              <div
+                key={record.id}
+                className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                onClick={() => handleLoadRecord(record)}
+              >
+                <div className="flex-1">
+                  <div className="flex items-center gap-3 mb-2">
+                    <span className={`px-2 py-1 text-xs font-bold rounded ${
+                      record.response.status === 200
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                        : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+                    }`}>
+                      {record.response.status}
+                    </span>
+                    <span className="text-sm text-gray-500">
+                      {new Date(record.createdAt).toLocaleString('zh-CN')}
+                    </span>
+                    <span className="text-xs text-gray-400">
+                      {record.response.time}ms
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 font-mono truncate">
+                    {record.request.url}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteRecord(record.id);
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4 text-error" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardBody>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
@@ -194,19 +318,29 @@ print(response.json())`;
               </div>
             )}
 
-            <Button onClick={handleSend} className="w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader className="w-4 h-4 mr-2 animate-spin" />
-                  发送中...
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4 mr-2" />
-                  发送请求
-                </>
-              )}
-            </Button>
+            <div className="flex gap-2">
+              <Button onClick={handleSend} className="flex-1" disabled={loading}>
+                {loading ? (
+                  <>
+                    <Loader className="w-4 h-4 mr-2 animate-spin" />
+                    发送中...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-4 h-4 mr-2" />
+                    发送请求
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="success"
+                onClick={handleSaveRecord}
+                disabled={!response}
+              >
+                <Save className="w-4 h-4 mr-2" />
+                保存
+              </Button>
+            </div>
           </CardBody>
         </Card>
 
