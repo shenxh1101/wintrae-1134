@@ -1,24 +1,27 @@
 import React, { useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Save,
   Plus,
   Trash2,
   Copy,
-  FileText,
   Bug,
+  GitPullRequest,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
 import { MethodTag } from '../components/UI/Tag';
 import { useStore } from '../store/useStore';
-import { Parameter, Response } from '../types';
+import { Parameter, Response, ChangeRequest } from '../types';
 
 export const InterfaceEditor: React.FC = () => {
   const { projectId, interfaceId } = useParams();
-  const { projects, updateInterface } = useStore();
+  const navigate = useNavigate();
+  const { projects, updateInterface, addChangeRequest, currentUser } = useStore();
   const [activeTab, setActiveTab] = useState<'params' | 'response' | 'docs'>('params');
+  const [showChangeModal, setShowChangeModal] = useState(false);
+  const [changeDescription, setChangeDescription] = useState('');
 
   const project = projects.find((p) => p.id === projectId);
   const interfaceItem = project?.modules
@@ -52,6 +55,42 @@ export const InterfaceEditor: React.FC = () => {
     alert('保存成功');
   };
 
+  const handleSaveAndSubmitChange = () => {
+    updateInterface(interfaceItem.id, formData);
+
+    const changeRequest: ChangeRequest = {
+      id: `cr-${Date.now()}`,
+      interfaceId: interfaceItem.id,
+      interfaceName: interfaceItem.name,
+      applicant: currentUser.id,
+      applicantInfo: currentUser,
+      changes: {
+        before: {
+          name: interfaceItem.name,
+          path: interfaceItem.path,
+          method: interfaceItem.method,
+          description: interfaceItem.description,
+          parameters: interfaceItem.parameters,
+          responses: interfaceItem.responses,
+        },
+        after: formData,
+      },
+      status: 'pending',
+      comments: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    addChangeRequest(changeRequest);
+    setShowChangeModal(false);
+    setChangeDescription('');
+    alert('保存并提交变更成功！');
+
+    if (confirm('是否跳转到变更评审页面？')) {
+      navigate(`/projects/${projectId}/changes`);
+    }
+  };
+
   const addParameter = () => {
     const newParam: Parameter = {
       id: `param-${Date.now()}`,
@@ -81,9 +120,9 @@ export const InterfaceEditor: React.FC = () => {
     });
   };
 
-  const updateResponse = (index: number, example: string) => {
+  const updateResponse = (index: number, updates: Partial<Response>) => {
     const newResponses = [...formData.responses];
-    newResponses[index] = { ...newResponses[index], example };
+    newResponses[index] = { ...newResponses[index], ...updates };
     setFormData({ ...formData, responses: newResponses });
   };
 
@@ -115,8 +154,62 @@ export const InterfaceEditor: React.FC = () => {
     body: formData.parameters.filter((p) => p.location === 'body'),
   };
 
+  const generateCurl = () => {
+    return `curl -X ${formData.method} 'https://api.example.com${formData.path}' \\
+  -H 'Content-Type: application/json' \\
+  -H 'Authorization: Bearer <your-token>' \\
+  -d '${JSON.stringify(
+    formData.parameters.reduce((acc, p) => ({ ...acc, [p.name]: p.example }), {}),
+    null,
+    2
+  )}'`;
+  };
+
   return (
     <div className="space-y-6 animate-fadeIn">
+      {showChangeModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-lg">
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                提交变更申请
+              </h2>
+            </div>
+            <CardBody className="space-y-4">
+              <div>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                  接口：<span className="font-semibold text-gray-900 dark:text-white">{interfaceItem.name}</span>
+                </p>
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                  路径：<span className="font-mono">{interfaceItem.path}</span>
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  变更说明
+                </label>
+                <textarea
+                  value={changeDescription}
+                  onChange={(e) => setChangeDescription(e.target.value)}
+                  placeholder="请描述本次变更的内容和原因..."
+                  rows={4}
+                  className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white resize-none"
+                />
+              </div>
+            </CardBody>
+            <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => setShowChangeModal(false)}>
+                取消
+              </Button>
+              <Button onClick={handleSaveAndSubmitChange}>
+                <GitPullRequest className="w-4 h-4 mr-2" />
+                保存并提交
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link to={`/projects/${projectId}/interfaces`}>
@@ -139,6 +232,10 @@ export const InterfaceEditor: React.FC = () => {
               调试
             </Button>
           </Link>
+          <Button onClick={() => setShowChangeModal(true)} variant="warning">
+            <GitPullRequest className="w-4 h-4 mr-2" />
+            提交变更
+          </Button>
           <Button onClick={handleSave}>
             <Save className="w-4 h-4 mr-2" />
             保存
@@ -338,20 +435,22 @@ export const InterfaceEditor: React.FC = () => {
                 <div key={response.id}>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-3">
-                      <span className="px-3 py-1 bg-gray-100 dark:bg-gray-800 rounded-lg text-sm font-semibold text-gray-700 dark:text-gray-300">
-                        {response.statusCode}
-                      </span>
+                      <input
+                        type="number"
+                        value={response.statusCode}
+                        onChange={(e) =>
+                          updateResponse(index, {
+                            statusCode: parseInt(e.target.value) || 200,
+                          })
+                        }
+                        className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm w-24"
+                      />
                       <input
                         type="text"
                         value={response.description}
-                        onChange={(e) => {
-                          const newResponses = [...formData.responses];
-                          newResponses[index] = {
-                            ...newResponses[index],
-                            description: e.target.value,
-                          };
-                          setFormData({ ...formData, responses: newResponses });
-                        }}
+                        onChange={(e) =>
+                          updateResponse(index, { description: e.target.value })
+                        }
                         placeholder="响应描述"
                         className="px-3 py-1 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
                       />
@@ -368,7 +467,9 @@ export const InterfaceEditor: React.FC = () => {
                   </div>
                   <textarea
                     value={response.example}
-                    onChange={(e) => updateResponse(index, e.target.value)}
+                    onChange={(e) =>
+                      updateResponse(index, { example: e.target.value })
+                    }
                     placeholder="输入响应示例 (JSON)"
                     rows={8}
                     className="w-full px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-gray-900 text-green-400 font-mono text-sm resize-none"
@@ -385,8 +486,8 @@ export const InterfaceEditor: React.FC = () => {
           {activeTab === 'docs' && (
             <div className="space-y-6">
               <div className="bg-gray-900 text-gray-100 rounded-lg p-4">
-                <h4 className="text-sm font-semibold mb-2 text-gray-400">cURL 示例</h4>
-                <div className="flex justify-end mb-2">
+                <div className="flex justify-between items-center mb-2">
+                  <h4 className="text-sm font-semibold text-gray-400">cURL 示例</h4>
                   <button
                     onClick={() => navigator.clipboard.writeText(generateCurl())}
                     className="px-3 py-1 bg-gray-800 hover:bg-gray-700 rounded text-sm"
@@ -405,15 +506,4 @@ export const InterfaceEditor: React.FC = () => {
       </Card>
     </div>
   );
-
-  function generateCurl() {
-    return `curl -X ${formData.method} 'https://api.example.com${formData.path}' \\
-  -H 'Content-Type: application/json' \\
-  -H 'Authorization: Bearer <your-token>' \\
-  -d '${JSON.stringify(
-    formData.parameters.reduce((acc, p) => ({ ...acc, [p.name]: p.example }), {}),
-    null,
-    2
-  )}'`;
-  }
 };

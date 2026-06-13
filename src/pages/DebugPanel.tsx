@@ -10,8 +10,9 @@ import {
   XCircle,
   Loader,
   Trash2,
-  PlayCircle,
   FolderKanban,
+  FileText,
+  Search,
 } from 'lucide-react';
 import { Card, CardBody } from '../components/UI/Card';
 import { Button } from '../components/UI/Button';
@@ -29,13 +30,32 @@ export const DebugPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'curl' | 'js' | 'python'>('curl');
   const [selectedRecord, setSelectedRecord] = useState<DebugRecord | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || '');
+  const [selectedInterfaceId, setSelectedInterfaceId] = useState<string>(interfaceId || '');
+  const [interfaceSearchTerm, setInterfaceSearchTerm] = useState('');
 
-  const project = projects.find((p) => p.id === projectId);
-  const interfaceItem = project?.modules
-    .flatMap((m) => m.interfaces)
-    .find((i) => i.id === interfaceId);
+  const selectedProject = projects.find(p => p.id === selectedProjectId);
+  const allInterfaces = projects.flatMap(p =>
+    p.modules.flatMap(m =>
+      m.interfaces.map(int => ({
+        ...int,
+        projectName: p.name,
+        moduleName: m.name,
+        projectId: p.id
+      }))
+    )
+  );
 
-  const currentInterfaceRecords = debugRecords.filter(r => r.interfaceId === interfaceId);
+  const filteredInterfaces = allInterfaces.filter(int => {
+    const matchesProject = !selectedProjectId || int.projectId === selectedProjectId;
+    const matchesSearch = !interfaceSearchTerm ||
+      int.name.toLowerCase().includes(interfaceSearchTerm.toLowerCase()) ||
+      int.path.toLowerCase().includes(interfaceSearchTerm.toLowerCase());
+    return matchesProject && matchesSearch;
+  });
+
+  const selectedInterface = allInterfaces.find(i => i.id === selectedInterfaceId);
+  const currentInterfaceRecords = debugRecords.filter(r => r.interfaceId === selectedInterfaceId);
 
   React.useEffect(() => {
     if (selectedRecord) {
@@ -43,15 +63,17 @@ export const DebugPanel: React.FC = () => {
     }
   }, [selectedRecord]);
 
-  if (!project || !interfaceItem) {
-    return (
-      <div className="flex items-center justify-center h-96">
-        <p className="text-gray-500">接口不存在</p>
-      </div>
-    );
-  }
+  const handleInterfaceSelect = (int: any) => {
+    setSelectedInterfaceId(int.id);
+    setSelectedProjectId(int.projectId);
+    setRequestBody('');
+    setResponse(null);
+    setSelectedRecord(null);
+  };
 
   const handleSend = async () => {
+    if (!selectedInterface) return;
+
     setLoading(true);
     setResponse(null);
 
@@ -79,14 +101,14 @@ export const DebugPanel: React.FC = () => {
   };
 
   const handleSaveRecord = () => {
-    if (!response) return;
+    if (!response || !selectedInterface) return;
 
     const record: DebugRecord = {
       id: `debug-${Date.now()}`,
-      interfaceId: interfaceId!,
+      interfaceId: selectedInterface.id,
       request: {
-        method: interfaceItem.method,
-        url: `https://api.example.com${interfaceItem.path}`,
+        method: selectedInterface.method,
+        url: `https://api.example.com${selectedInterface.path}`,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer <token>',
@@ -121,16 +143,136 @@ export const DebugPanel: React.FC = () => {
     }
   };
 
+  if (!selectedInterface) {
+    return (
+      <div className="space-y-6 animate-fadeIn">
+        <div>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">
+            调试记录
+          </h1>
+          <p className="text-gray-600 dark:text-gray-400">
+            选择项目和接口进行调试
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card>
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                选择项目
+              </h2>
+            </div>
+            <CardBody>
+              <select
+                value={selectedProjectId}
+                onChange={(e) => {
+                  setSelectedProjectId(e.target.value);
+                  setSelectedInterfaceId('');
+                }}
+                className="w-full px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+              >
+                <option value="">全部项目</option>
+                {projects.map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+              <div className="flex items-center gap-2">
+                <Search className="w-4 h-4 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="搜索接口..."
+                  value={interfaceSearchTerm}
+                  onChange={(e) => setInterfaceSearchTerm(e.target.value)}
+                  className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/50 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
+                />
+              </div>
+            </div>
+            <CardBody className="max-h-96 overflow-y-auto space-y-2">
+              {filteredInterfaces.map((int) => (
+                <div
+                  key={int.id}
+                  onClick={() => handleInterfaceSelect(int)}
+                  className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <MethodTag method={int.method} />
+                    <span className="text-sm font-medium text-gray-900 dark:text-white">
+                      {int.name}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-gray-500">
+                    <FolderKanban className="w-3 h-3" />
+                    <span>{int.projectName}</span>
+                    <span>•</span>
+                    <span>{int.path}</span>
+                  </div>
+                </div>
+              ))}
+              {filteredInterfaces.length === 0 && (
+                <p className="text-center text-gray-500 py-4">没有找到接口</p>
+              )}
+            </CardBody>
+          </Card>
+        </div>
+
+        {currentInterfaceRecords.length > 0 && (
+          <Card>
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                最近的调试记录
+              </h2>
+            </div>
+            <CardBody className="space-y-2">
+              {currentInterfaceRecords.slice(0, 5).map((record) => {
+                const int = allInterfaces.find(i => i.id === record.interfaceId);
+                return (
+                  <div
+                    key={record.id}
+                    onClick={() => {
+                      if (int) handleInterfaceSelect(int);
+                      handleLoadRecord(record);
+                    }}
+                    className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                  >
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <MethodTag method={record.request.method} />
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">
+                          {int?.name || '未知接口'}
+                        </span>
+                      </div>
+                      <span className="text-xs text-gray-400">
+                        {new Date(record.createdAt).toLocaleString('zh-CN')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 font-mono truncate">
+                      {record.request.url}
+                    </p>
+                  </div>
+                );
+              })}
+            </CardBody>
+          </Card>
+        )}
+      </div>
+    );
+  }
+
   const generateCurl = () => {
-    return `curl -X ${interfaceItem.method} 'https://api.example.com${interfaceItem.path}' \\
+    return `curl -X ${selectedInterface.method} 'https://api.example.com${selectedInterface.path}' \\
   -H 'Content-Type: application/json' \\
   -H 'Authorization: Bearer <your-token>' \\
   -d '${requestBody || '{}'}'`;
   };
 
   const generateJs = () => {
-    return `const response = await fetch('https://api.example.com${interfaceItem.path}', {
-  method: '${interfaceItem.method}',
+    return `const response = await fetch('https://api.example.com${selectedInterface.path}', {
+  method: '${selectedInterface.method}',
   headers: {
     'Content-Type': 'application/json',
     'Authorization': 'Bearer <your-token>'
@@ -145,8 +287,8 @@ console.log(data);`;
   const generatePython = () => {
     return `import requests
 
-response = requests.${interfaceItem.method.toLowerCase()}(
-    'https://api.example.com${interfaceItem.path}',
+response = requests.${selectedInterface.method.toLowerCase()}(
+    'https://api.example.com${selectedInterface.path}',
     headers={
         'Content-Type': 'application/json',
         'Authorization': 'Bearer <your-token>'
@@ -167,18 +309,23 @@ print(response.json())`;
     <div className="space-y-6 animate-fadeIn">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <Link to={`/projects/${projectId}/interfaces/${interfaceId}`}>
-            <Button variant="ghost" size="sm">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              返回
-            </Button>
-          </Link>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelectedInterfaceId('');
+              setSelectedProjectId('');
+            }}
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            返回选择
+          </Button>
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
               调试工具
             </h1>
             <p className="text-sm text-gray-500 mt-1">
-              {project.name} - {interfaceItem.name}
+              {selectedInterface.projectName} - {selectedInterface.name}
             </p>
           </div>
         </div>
@@ -258,9 +405,9 @@ print(response.json())`;
                 请求方法
               </label>
               <div className="flex items-center gap-3">
-                <MethodTag method={interfaceItem.method} />
+                <MethodTag method={selectedInterface.method} />
                 <span className="text-sm text-gray-600 dark:text-gray-400 font-mono">
-                  {interfaceItem.path}
+                  {selectedInterface.path}
                 </span>
               </div>
             </div>
@@ -273,14 +420,12 @@ print(response.json())`;
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="Header name"
                     value="Content-Type"
                     disabled
                     className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-400 text-sm"
                   />
                   <input
                     type="text"
-                    placeholder="Value"
                     value="application/json"
                     disabled
                     className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-white text-sm"
@@ -289,7 +434,6 @@ print(response.json())`;
                 <div className="flex gap-2">
                   <input
                     type="text"
-                    placeholder="Header name"
                     value="Authorization"
                     disabled
                     className="flex-1 px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-400 text-sm"
@@ -303,7 +447,7 @@ print(response.json())`;
               </div>
             </div>
 
-            {['POST', 'PUT', 'PATCH'].includes(interfaceItem.method) && (
+            {['POST', 'PUT', 'PATCH'].includes(selectedInterface.method) && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                   请求体

@@ -115,17 +115,19 @@ export const useStore = create<AppState>((set, get) => ({
       })),
     })),
   updateInterface: (interfaceId, updates) =>
-    set((state) => ({
-      projects: state.projects.map((p) => ({
+    set((state) => {
+      const newProjects = state.projects.map((p) => ({
         ...p,
         modules: p.modules.map((m) => ({
           ...m,
           interfaces: m.interfaces.map((i) =>
-            i.id === interfaceId ? { ...i, ...updates } : i
+            i.id === interfaceId ? { ...i, ...updates, updatedAt: new Date().toISOString() } : i
           ),
         })),
-      })),
-    })),
+      }));
+      localStorage.setItem('projects', JSON.stringify(newProjects));
+      return { projects: newProjects };
+    }),
   deleteInterface: (interfaceId) =>
     set((state) => ({
       projects: state.projects.map((p) => ({
