@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Send,
@@ -22,7 +22,6 @@ import { DebugRecord } from '../types';
 
 export const DebugPanel: React.FC = () => {
   const { projectId, interfaceId } = useParams();
-  const navigate = useNavigate();
   const { projects, debugRecords, addDebugRecord, deleteDebugRecord, currentUser } = useStore();
   const [requestBody, setRequestBody] = useState('');
   const [response, setResponse] = useState<any>(null);
@@ -33,6 +32,7 @@ export const DebugPanel: React.FC = () => {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(projectId || '');
   const [selectedInterfaceId, setSelectedInterfaceId] = useState<string>(interfaceId || '');
   const [interfaceSearchTerm, setInterfaceSearchTerm] = useState('');
+  const [hoveredInterfaceId, setHoveredInterfaceId] = useState<string | null>(null);
 
   const selectedProject = projects.find(p => p.id === selectedProjectId);
   const allInterfaces = projects.flatMap(p =>
@@ -56,6 +56,7 @@ export const DebugPanel: React.FC = () => {
 
   const selectedInterface = allInterfaces.find(i => i.id === selectedInterfaceId);
   const currentInterfaceRecords = debugRecords.filter(r => r.interfaceId === selectedInterfaceId);
+  const hoveredInterfaceRecords = debugRecords.filter(r => r.interfaceId === hoveredInterfaceId);
 
   React.useEffect(() => {
     if (selectedRecord) {
@@ -130,8 +131,14 @@ export const DebugPanel: React.FC = () => {
   };
 
   const handleLoadRecord = (record: DebugRecord) => {
-    setSelectedRecord(record);
-    setShowHistory(false);
+    const int = allInterfaces.find(i => i.id === record.interfaceId);
+    if (int) {
+      handleInterfaceSelect(int);
+    }
+    setTimeout(() => {
+      setSelectedRecord(record);
+      setShowHistory(false);
+    }, 0);
   };
 
   const handleDeleteRecord = (recordId: string) => {
@@ -151,7 +158,7 @@ export const DebugPanel: React.FC = () => {
             调试记录
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            选择项目和接口进行调试
+            选择项目和接口进行调试，悬停接口可查看历史记录
           </p>
         </div>
 
@@ -197,20 +204,63 @@ export const DebugPanel: React.FC = () => {
                 <div
                   key={int.id}
                   onClick={() => handleInterfaceSelect(int)}
-                  className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
+                  onMouseEnter={() => setHoveredInterfaceId(int.id)}
+                  onMouseLeave={() => setHoveredInterfaceId(null)}
+                  className={`p-3 rounded-lg cursor-pointer transition-all ${
+                    selectedInterfaceId === int.id
+                      ? 'bg-primary/10 border-2 border-primary'
+                      : 'bg-gray-50 dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  }`}
                 >
                   <div className="flex items-center gap-3 mb-2">
                     <MethodTag method={int.method} />
-                    <span className="text-sm font-medium text-gray-900 dark:text-white">
+                    <span className="text-sm font-medium text-gray-900 dark:text-white flex-1">
                       {int.name}
                     </span>
+                    {hoveredInterfaceRecords.filter(r => r.interfaceId === int.id).length > 0 && (
+                      <span className="px-2 py-0.5 bg-primary text-white text-xs rounded-full">
+                        {hoveredInterfaceRecords.filter(r => r.interfaceId === int.id).length} 条历史
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 text-xs text-gray-500">
                     <FolderKanban className="w-3 h-3" />
                     <span>{int.projectName}</span>
                     <span>•</span>
-                    <span>{int.path}</span>
+                    <span className="font-mono">{int.path}</span>
                   </div>
+
+                  {hoveredInterfaceId === int.id && hoveredInterfaceRecords.length > 0 && (
+                    <div className="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700">
+                      <p className="text-xs text-gray-500 mb-2">点击加载以下历史记录：</p>
+                      <div className="space-y-1 max-h-32 overflow-y-auto">
+                        {hoveredInterfaceRecords.slice(0, 3).map((record) => (
+                          <div
+                            key={record.id}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleLoadRecord(record);
+                            }}
+                            className="p-2 bg-white dark:bg-gray-900 rounded text-xs hover:bg-primary/5 cursor-pointer"
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <span className={`font-semibold ${
+                                record.response.status === 200 ? 'text-success' : 'text-error'
+                              }`}>
+                                {record.response.status}
+                              </span>
+                              <span className="text-gray-400">
+                                {new Date(record.createdAt).toLocaleString('zh-CN')}
+                              </span>
+                            </div>
+                            <p className="text-gray-600 dark:text-gray-400 font-mono truncate">
+                              {record.request.url}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
               {filteredInterfaces.length === 0 && (
@@ -219,46 +269,6 @@ export const DebugPanel: React.FC = () => {
             </CardBody>
           </Card>
         </div>
-
-        {currentInterfaceRecords.length > 0 && (
-          <Card>
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                最近的调试记录
-              </h2>
-            </div>
-            <CardBody className="space-y-2">
-              {currentInterfaceRecords.slice(0, 5).map((record) => {
-                const int = allInterfaces.find(i => i.id === record.interfaceId);
-                return (
-                  <div
-                    key={record.id}
-                    onClick={() => {
-                      if (int) handleInterfaceSelect(int);
-                      handleLoadRecord(record);
-                    }}
-                    className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer transition-colors"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <MethodTag method={record.request.method} />
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          {int?.name || '未知接口'}
-                        </span>
-                      </div>
-                      <span className="text-xs text-gray-400">
-                        {new Date(record.createdAt).toLocaleString('zh-CN')}
-                      </span>
-                    </div>
-                    <p className="text-xs text-gray-500 font-mono truncate">
-                      {record.request.url}
-                    </p>
-                  </div>
-                );
-              })}
-            </CardBody>
-          </Card>
-        )}
       </div>
     );
   }

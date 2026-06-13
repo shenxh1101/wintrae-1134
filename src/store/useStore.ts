@@ -140,19 +140,27 @@ export const useStore = create<AppState>((set, get) => ({
     })),
 
   addChangeRequest: (change) =>
-    set((state) => ({ changeRequests: [...state.changeRequests, change] })),
+    set((state) => {
+      const newChangeRequests = [...state.changeRequests, change];
+      localStorage.setItem('changeRequests', JSON.stringify(newChangeRequests));
+      return { changeRequests: newChangeRequests };
+    }),
   updateChangeRequest: (changeId, updates) =>
-    set((state) => ({
-      changeRequests: state.changeRequests.map((c) =>
+    set((state) => {
+      const newChangeRequests = state.changeRequests.map((c) =>
         c.id === changeId ? { ...c, ...updates } : c
-      ),
-    })),
+      );
+      localStorage.setItem('changeRequests', JSON.stringify(newChangeRequests));
+      return { changeRequests: newChangeRequests };
+    }),
   addComment: (changeId, comment) =>
-    set((state) => ({
-      changeRequests: state.changeRequests.map((c) =>
+    set((state) => {
+      const newChangeRequests = state.changeRequests.map((c) =>
         c.id === changeId ? { ...c, comments: [...c.comments, comment] } : c
-      ),
-    })),
+      );
+      localStorage.setItem('changeRequests', JSON.stringify(newChangeRequests));
+      return { changeRequests: newChangeRequests };
+    }),
 
   addDebugRecord: (record) =>
     set((state) => {

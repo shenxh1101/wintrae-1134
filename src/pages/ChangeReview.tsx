@@ -36,11 +36,14 @@ export const ChangeReview: React.FC = () => {
 
   const projectChanges = projectId
     ? changeRequests.filter((c) => {
-        const intf = projects
-          .flatMap((p) => p.modules)
-          .flatMap((m) => m.interfaces)
-          .find((i) => i.id === c.interfaceId);
-        return intf && projects.find((p) => p.id === projectId);
+        // 找到接口所属的项目
+        const projectWithInterface = projects.find((p) =>
+          p.modules.some((m) =>
+            m.interfaces.some((i) => i.id === c.interfaceId)
+          )
+        );
+        // 只返回属于当前项目的变更
+        return projectWithInterface?.id === projectId;
       })
     : [];
 
